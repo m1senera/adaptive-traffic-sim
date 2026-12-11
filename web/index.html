@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PS03 - Adaptive Traffic Signal &amp; Corridor Map</title>
+  <style>
+    :root {
+      --bg-root: #0b1120;
+      --bg-card: #131c31;
+      --bg-input: #0a101e;
+      --border: #25344f;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg-root);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+    .outer-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      padding: 8px 10px 10px;
+      gap: 8px;
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px 10px;
+    }
+    .mode-group, .jump-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .mode-btn {
+      background: var(--bg-input);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-btn.active { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+    .jump-btn {
+      background: var(--bg-input);
+      color: #cbd5e1;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .jump-btn:hover { border-color: var(--blue); color: #fff; }
+    .jump-btn.hosp { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+    .jump-btn.fire { border-color: rgba(249,115,22,0.45); color: #fdba74; }
+    .jump-btn.office { border-color: rgba(56,189,248,0.55); color: #7dd3fc; }
+
+    .app-shell { flex: 1 1 auto; min-height: 0; display: flex; gap: 10px; }
+    .left-pane { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+    .canvas-wrap {
+      flex: 1 1 auto;
+      position: relative;
+      background: #0d1612;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    #simCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    #simCanvas.dragging { cursor: grabbing; }
+
+    .zoom-toolbar {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      backdrop-filter: blur(6px);
+      z-index: 10;
+    }
+    .z-btn {
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .z-btn:hover { border-color: var(--blue); }
+    .z-pct { font-size: 11px; font-weight: 700; color: var(--blue); min-width: 42px; text-align: center; }
+    .z-follow { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #cbd5e1; margin-left: 4px; cursor: pointer; }
+
+    .legend-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 12px;
+      font-size: 11px;
+    }
+    .legend-items { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 4px; }
+    .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid rgba(255,255,255,0.22); }
+    .legend-note { color: var(--muted); font-style: italic; font-size: 10.5px; }
+
+    .side-panel {
+      width: 420px;
+      flex: 0 0 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 3px;
+    }
+    .side-panel::-webkit-scrollbar { width: 6px; }
+    .side-panel::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+    }
+    .card-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--blue);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pill-row { display: flex; gap: 4px; margin-bottom: 6px; }
+    .pill-btn {
+      flex: 1;
+      background: var(--bg-input);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 5px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pill-btn:hover { border-color: var(--blue); color: var(--text); }
+    .pill-btn.active { background: var(--blue); color: #08101c; border-color: var(--blue); }
+    .pill-btn.active-green { background: var(--green); color: #052e16; border-color: var(--green); }
+    .pill-btn.active-amber { background: var(--amber); color: #1c1917; border-color: var(--amber); }
+    .pill-btn.active-purple { background: var(--purple); color: #ffffff; border-color: var(--purple); }
+
+    .sub-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      margin-bottom: 6px;
+      font-size: 11px;
+    }
+    .burst-row { display: flex; align-items: center; gap: 5px; margin-bottom: 6px; font-size: 11px; color: var(--muted); }
+    .burst-row .pill-btn { flex: 0 0 40px; padding: 3px 5px; }
+
+    .btn-em {
+      width: 100%;
+      border: none;
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #ffffff;
+      cursor: pointer;
+      margin-bottom: 5px;
+      text-align: left;
+    }
+    .btn-em:hover { filter: brightness(1.1); }
+    .btn-ambulance { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+    .btn-fire { background: linear-gradient(135deg, #ea580c, #c2410c); }
+    .btn-zebra {
+      width: 100%;
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      border: none;
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      margin-bottom: 5px;
+    }
+    .reg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px; }
+    .btn-reg { border: none; border-radius: 6px; padding: 6px 8px; font-size: 11.5px; font-weight: 700; color: #fff; cursor: pointer; }
+    .toast { font-size: 11px; color: #a7f3d0; min-height: 14px; line-height: 1.3; }
+
+    .row-flex { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .btn-sm {
+      background: #27364f;
+      color: var(--text);
+      border: 1px solid #384c6e;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-sm:hover { background: #334666; }
+    .btn-primary { width: 100%; background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .btn-compare { width: 100%; background: linear-gradient(135deg, #10b981, #059669); color: #032217; border: none; border-radius: 7px; padding: 8px 12px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 6px; }
+    .field label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 2px; font-weight: 600; }
+    .field input, select.scen-select, input.txt-in {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 6px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .check-row { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); cursor: pointer; }
+
+    .tel-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 5px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-family: Consolas, "Courier New", monospace;
+    }
+    .tel-row.clickable { cursor: pointer; }
+    .tel-row.clickable:hover { background: rgba(56, 189, 248, 0.09); }
+    .sig-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: var(--red); }
+    .tel-lbl { width: 175px; flex: 0 0 175px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wait-track { flex: 1; height: 7px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+    .wait-fill { height: 100%; width: 0%; background: var(--green); }
+    .tel-wait { width: 50px; text-align: right; color: var(--muted); font-size: 10px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      margin-top: 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .hidden { display: none !important; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(5, 10, 20, 0.82); display: none; align-items: center; justify-content: center; z-index: 100; padding: 18px; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: min(1060px, 95vw); max-height: 92vh; overflow-y: auto; background: var(--bg-root); border: 1px solid #3b4f74; border-radius: 12px; padding: 16px 18px; }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .modal-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .mkpi { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; }
+    .mkpi-title { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .mkpi-val { font-size: 12.5px; font-weight: 800; margin: 3px 0; }
+    .mkpi-sub { font-size: 11px; font-weight: 700; color: var(--green); }
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .chart-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+    .chart-box canvas { width: 100%; height: 255px; display: block; }
+    .bench-table-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 12px; overflow-x: auto; }
+    table.bench { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.bench th, table.bench td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+    table.bench th { color: var(--blue); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="outer-shell">
+    <header class="top-bar">
+      <div class="mode-group">
+        <button id="btnModeCorridor" class="mode-btn active">City Arterial Map (6 Junctions)</button>
+        <button id="btnModeSingle" class="mode-btn">Single 4-Way Junction</button>
+      </div>
+      <div class="jump-group" id="cameraJumps">
+        <span style="font-size:10.5px; color:var(--muted); font-weight:700">Focus:</span>
+        <button class="jump-btn" data-cam="overview">Overview</button>
+        <button class="jump-btn" data-cam="J1">J1</button>
+        <button class="jump-btn" data-cam="J2">J2</button>
+        <button class="jump-btn" data-cam="J3">J3</button>
+        <button class="jump-btn" data-cam="J4">J4</button>
+        <button class="jump-btn" data-cam="J5">J5</button>
+        <button class="jump-btn office" data-cam="J6">J6 Office</button>
+        <button class="jump-btn office" data-cam="OFFICE">Corp Office</button>
+        <button class="jump-btn hosp" data-cam="H1">H1 Hosp</button>
+        <button class="jump-btn hosp" data-cam="H2">H2 Hosp</button>
+        <button class="jump-btn fire" data-cam="FS">Fire Stn</button>
+      </div>
+    </header>
+
+    <div class="app-shell">
+      <div class="left-pane">
+        <div class="canvas-wrap">
+          <canvas id="simCanvas"></canvas>
+          <div class="zoom-toolbar" id="zoomToolbar">
+            <button id="btnZoomOut" class="z-btn">-</button>
+            <span id="zoomPct" class="z-pct">100%</span>
+            <button id="btnZoomIn" class="z-btn">+</button>
+            <button id="btnZoomFit" class="z-btn">Fit</button>
+            <label class="z-follow">
+              <input type="checkbox" id="chkFollowEm" />
+              <span>Follow Emergency</span>
+            </label>
+          </div>
+        </div>
+        <div class="legend-bar">
+          <div class="legend-items">
+            <span class="legend-item"><i class="swatch" style="background:#3b82f6"></i>Car</span>
+            <span class="legend-item"><i class="swatch" style="background:#2dd4bf"></i>Scooter</span>
+            <span class="legend-item"><i class="swatch" style="background:#f97316"></i>Bike</span>
+            <span class="legend-item"><i class="swatch" style="background:#d97706"></i>Heavy</span>
+            <span class="legend-item"><i class="swatch" style="background:#f8fafc"></i>Ambulance</span>
+            <span class="legend-item"><i class="swatch" style="background:#dc2626"></i>Fire</span>
+            <span class="legend-item"><i class="swatch" style="background:#34d399; border-radius:50%"></i>Zebra</span>
+            <span class="legend-item"><i class="swatch" style="background:#b45309"></i>House</span>
+            <span class="legend-item"><i class="swatch" style="background:#0284c7"></i>Corp Office</span>
+            <span class="legend-item"><i class="swatch" style="background:#a855f7"></i>Metro</span>
+          </div>
+          <div class="legend-note">Scroll to zoom &bull; Drag to pan &bull; Click junction/house</div>
+        </div>
+      </div>
+
+      <!-- CORRIDOR SIDE PANEL -->
+      <aside class="side-panel" id="corridorPanel">
+        <!-- 1. 4-Mode Control (Fixed + 3 Algorithms) & Time of Day -->
+        <section class="card">
+          <div class="card-title">
+            <span>Signal Control Mode &amp; Time of Day</span>
+            <span id="clockBadge" style="color:#fde047; font-family:Consolas,monospace">08:30 MORNING</span>
+          </div>
+          <div class="pill-row" id="corrPolicyPills">
+            <button class="pill-btn" data-cpol="FIXED">Fixed</button>
+            <button class="pill-btn active-green" data-cpol="ADAPTIVE">Algo 1</button>
+            <button class="pill-btn" data-cpol="ALGO_2">Algo 2</button>
+            <button class="pill-btn" data-cpol="ALGO_3">Algo 3</button>
+          </div>
+
+          <div class="pill-row" id="timePills">
+            <button class="pill-btn active" data-hour="8.5">08:30 Morning</button>
+            <button class="pill-btn" data-hour="13.0">13:00 Midday</button>
+            <button class="pill-btn" data-hour="18.0">18:00 Evening</button>
+            <button class="pill-btn" data-hour="22.5">22:30 Night</button>
+          </div>
+
+          <!-- Active Algorithm File Status & Hot-Reload -->
+          <div id="algoSubBox" class="sub-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px">
+              <div style="display:flex; flex-direction:column; gap:2px; min-width:0">
+                <span id="algoFileLabel" style="color:#a7f3d0">File: <code>algorithm_1_best.py</code></span>
+                <span id="algoStatusBadge" style="font-size:10px; color:#86efac">Status: Active</span>
+              </div>
+              <button id="btnReloadAlgo" class="btn-sm" style="background:#065f46; border-color:#10b981; flex-shrink:0">Reload .py</button>
+            </div>
+          </div>
+
+          <div class="row-flex" style="margin-bottom:5px">
+            <button id="btnCorrPause" class="btn-sm" style="flex:1">Pause</button>
+            <button id="btnCorrStop" class="btn-sm" style="flex:1; background:#7f1d1d; border-color:#ef4444; color:#fecaca">Stop</button>
+            <button id="btnCorrReload" class="btn-sm" style="flex:1; background:#1e3a5f; border-color:#38bdf8; color:#bae6fd">Reload</button>
+          </div>
+          <div class="row-flex" style="margin-bottom:0">
+            <div style="display:flex; gap:3px; flex:1" id="corrSpeedPills">
+              <button class="pill-btn" data-cspd="0.5">0.5x</button>
+              <button class="pill-btn active" data-cspd="1">1x</button>
+              <button class="pill-btn" data-cspd="2">2x</button>
+              <button class="pill-btn" data-cspd="4">4x</button>
+            </div>
+            <label class="check-row"><input type="checkbox" id="chkCorrAuto" checked /><span>Auto</span></label>
+          </div>
+        </section>
+
+        <!-- 2. Emergency Round-Trip Dispatch -->
+        <section class="card">
+          <div class="card-title">Emergency Dispatch (Round-Trip to House &amp; Back)</div>
+          <div class="pill-row" id="housePills">
+            <button class="pill-btn active" data-house="AUTO">Auto</button>
+            <button class="pill-btn" data-house="HOUSE_1">H1</button>
+            <button class="pill-btn" data-house="HOUSE_2">H2</button>
+            <button class="pill-btn" data-house="HOUSE_3">H3</button>
+            <button class="pill-btn" data-house="HOUSE_4">H4</button>
+            <button class="pill-btn" data-house="HOUSE_5">H5</button>
+            <button class="pill-btn" data-house="HOUSE_6">H6</button>
+          </div>
+          <button id="btnH1Amb" class="btn-em btn-ambulance">[H1] Ambulance: Hospital 1 &rarr; House &rarr; Hospital 1</button>
+          <button id="btnH2Amb" class="btn-em btn-ambulance">[H2] Ambulance: Hospital 2 &rarr; House &rarr; Hospital 2</button>
+          <button id="btnFSFire" class="btn-em btn-fire">[FS] Fire Truck: Fire Station &rarr; House &rarr; Station</button>
+          <div class="toast" id="corrToast">Chord Rd Arterial Corridor active.</div>
+        </section>
+
+        <!-- 3. Zebra Crossing & Pedestrians -->
+        <section class="card">
+          <div class="card-title">Zebra Crossing &amp; Pedestrians</div>
+          <div class="pill-row" id="pedJuncPills">
+            <button class="pill-btn" data-pj="J1">J1</button>
+            <button class="pill-btn" data-pj="J2">J2</button>
+            <button class="pill-btn" data-pj="J3">J3</button>
+            <button class="pill-btn" data-pj="J4">J4</button>
+            <button class="pill-btn active" data-pj="J5">J5</button>
+            <button class="pill-btn" data-pj="J6">J6</button>
+            <button class="pill-btn" data-pj="ALL">All</button>
+          </div>
+          <button id="btnTriggerZebra" class="btn-zebra">Trigger Zebra Crossing (+6 Pedestrians)</button>
+          <label class="check-row">
+            <input type="checkbox" id="chkAutoPeds" checked />
+            <span>Auto-Spawn Pedestrians at Crosswalks</span>
+          </label>
+        </section>
+
+        <!-- 4. Add Vehicles -->
+        <section class="card">
+          <div class="card-title">Add Vehicles at Any Junction</div>
+          <div class="pill-row" id="corrJuncPills">
+            <button class="pill-btn active" data-cj="J1">J1</button>
+            <button class="pill-btn" data-cj="J2">J2</button>
+            <button class="pill-btn" data-cj="J3">J3</button>
+            <button class="pill-btn" data-cj="J4">J4</button>
+            <button class="pill-btn" data-cj="J5">J5</button>
+            <button class="pill-btn" data-cj="J6">J6</button>
+          </div>
+          <div class="pill-row" id="corrAppPills">
+            <button class="pill-btn active" data-ca="NORTH">North</button>
+            <button class="pill-btn" data-ca="EAST">East</button>
+            <button class="pill-btn" data-ca="SOUTH">South</button>
+            <button class="pill-btn" data-ca="WEST">West</button>
+            <button class="pill-btn" data-ca="RANDOM">Rand</button>
+          </div>
+          <div class="burst-row" id="corrBurstPills">
+            <span>Burst:</span>
+            <button class="pill-btn active-green" data-cb="1">x1</button>
+            <button class="pill-btn" data-cb="2">x2</button>
+            <button class="pill-btn" data-cb="3">x3</button>
+          </div>
+          <div class="reg-grid">
+            <button class="btn-reg" style="background:#2563eb" data-cdispatch="CAR">Send Car</button>
+            <button class="btn-reg" style="background:#0d9488" data-cdispatch="SCOOTER">Send Scooter</button>
+            <button class="btn-reg" style="background:#d97706" data-cdispatch="BIKE">Send Bike</button>
+            <button class="btn-reg" style="background:#475569" data-cdispatch="HEAVY">Send Heavy</button>
+          </div>
+        </section>
+
+        <!-- 5. 6-Junction Live Telemetry -->
+        <section class="card">
+          <div class="card-title">6-Junction Live Telemetry (Click Row to Zoom)</div>
+          <div id="corrTelRows">
+            <div class="tel-row clickable" data-jtel="J1"><span class="sig-dot"></span><span class="tel-lbl">J1</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0s</span></div>
+            <div class="tel-row clickable" data-jtel="J2"><span class="sig-dot"></span><span class="tel-lbl">J2</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0s</span></div>
+            <div class="tel-row clickable" data-jtel="J3"><span class="sig-dot"></span><span class="tel-lbl">J3</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0s</span></div>
+            <div class="tel-row clickable" data-jtel="J4"><span class="sig-dot"></span><span class="tel-lbl">J4</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0s</span></div>
+            <div class="tel-row clickable" data-jtel="J5"><span class="sig-dot"></span><span class="tel-lbl">J5</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0s</span></div>
+            <div class="tel-row clickable" data-jtel="J6"><span class="sig-dot"></span><span class="tel-lbl">J6 Office</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0s</span></div>
+          </div>
+          <div class="kpi-grid">
+            <div id="cKpiAvg">Avg Wait: 0.0s</div>
+            <div id="cKpiMax">Max Wait: 0.0s</div>
+            <div id="cKpiCleared" style="color:var(--blue)">Cleared: 0 | Missions: 0</div>
+            <div id="cKpiOffice" style="color:var(--green)">Office In/Out: 0 / 0</div>
+          </div>
+        </section>
+
+        <!-- 6. Policy & Algorithm Comparison -->
+        <section class="card">
+          <button id="btnCorrCompare" class="btn-compare">Compare Fixed vs Algorithms (1 / 2 / 3)</button>
+        </section>
+      </aside>
+
+      <!-- SINGLE JUNCTION PANEL (Preserved) -->
+      <aside class="side-panel hidden" id="singlePanel">
+        <section class="card">
+          <div class="card-title">Dispatch Vehicles (Quick Send)</div>
+          <div class="pill-row" id="approachPills">
+            <button class="pill-btn active" data-app="NORTH">North</button>
+            <button class="pill-btn" data-app="EAST">East</button>
+            <button class="pill-btn" data-app="SOUTH">South</button>
+            <button class="pill-btn" data-app="WEST">West</button>
+            <button class="pill-btn" data-app="RANDOM">Random</button>
+          </div>
+          <div class="burst-row" id="burstPills">
+            <span>Burst:</span>
+            <button class="pill-btn active-green" data-burst="1">x1</button>
+            <button class="pill-btn" data-burst="2">x2</button>
+            <button class="pill-btn" data-burst="3">x3</button>
+          </div>
+          <button id="btnAmbulance" class="btn-em btn-ambulance">[+] SEND AMBULANCE (Emergency Priority)</button>
+          <button id="btnFireTruck" class="btn-em btn-fire">[!] SEND FIRE TRUCK (Emergency Priority)</button>
+          <div class="reg-grid">
+            <button class="btn-reg" style="background:#2563eb" data-dispatch="CAR">Send Car</button>
+            <button class="btn-reg" style="background:#0d9488" data-dispatch="SCOOTER">Send Scooter</button>
+            <button class="btn-reg" style="background:#d97706" data-dispatch="BIKE">Send Bike</button>
+            <button class="btn-reg" style="background:#475569" data-dispatch="HEAVY">Send Heavy Vehicle</button>
+          </div>
+          <div class="toast" id="dispatchToast">Ready to dispatch vehicles to any approach.</div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">Signal Policy &amp; Simulation</div>
+          <div class="pill-row" id="policyPills">
+            <button class="pill-btn" data-policy="FIXED">Fixed</button>
+            <button class="pill-btn active-green" data-policy="ADAPTIVE">Algo 1</button>
+            <button class="pill-btn" data-policy="ALGO_2">Algo 2</button>
+            <button class="pill-btn" data-policy="ALGO_3">Algo 3</button>
+          </div>
+          <div class="row-flex">
+            <button id="btnPause" class="btn-sm" style="flex:1">Pause</button>
+            <button id="btnStop" class="btn-sm" style="flex:1; background:#7f1d1d; border-color:#ef4444; color:#fecaca">Stop</button>
+            <button id="btnReload" class="btn-sm" style="flex:1; background:#1e3a5f; border-color:#38bdf8; color:#bae6fd">Reload</button>
+          </div>
+          <div class="row-flex">
+            <div style="display:flex; gap:3px; flex:1" id="speedPills">
+              <button class="pill-btn" data-speed="0.5">0.5x</button>
+              <button class="pill-btn active" data-speed="1">1x</button>
+              <button class="pill-btn" data-speed="2">2x</button>
+              <button class="pill-btn" data-speed="4">4x</button>
+            </div>
+          </div>
+          <label class="check-row" style="margin-bottom:6px">
+            <input type="checkbox" id="chkAutoSpawn" checked />
+            <span>Auto-Generate Background Traffic</span>
+          </label>
+          <div class="grid-4">
+            <div class="field"><label>Min G</label><input id="inGMin" type="number" min="4" max="25" value="8" /></div>
+            <div class="field"><label>Max G</label><input id="inGMax" type="number" min="15" max="65" value="35" /></div>
+            <div class="field"><label>Max Wait</label><input id="inWMax" type="number" min="20" max="90" value="45" /></div>
+            <div class="field"><label>Fixed G</label><input id="inFixedG" type="number" min="8" max="45" value="20" /></div>
+          </div>
+          <button id="btnUpdateBounds" class="btn-sm" style="width:100%">Update Timing Bounds</button>
+        </section>
+
+        <section class="card">
+          <div class="card-title">Vehicle Counts &amp; Synthetic Dataset</div>
+          <div class="row-flex">
+            <select id="scenSelect" class="scen-select"></select>
+            <button id="btnLoadCsv" class="btn-sm">Load CSV</button>
+            <input id="csvFileInput" type="file" accept=".csv" style="display:none" />
+          </div>
+          <div class="grid-4">
+            <div class="field"><label>North</label><input id="cntNORTH" type="number" min="0" max="60" value="26" /></div>
+            <div class="field"><label>East</label><input id="cntEAST" type="number" min="0" max="60" value="22" /></div>
+            <div class="field"><label>South</label><input id="cntSOUTH" type="number" min="0" max="60" value="7" /></div>
+            <div class="field"><label>West</label><input id="cntWEST" type="number" min="0" max="60" value="6" /></div>
+          </div>
+          <button id="btnApplyCounts" class="btn-primary">Apply Counts to Intersection</button>
+        </section>
+
+        <section class="card">
+          <div class="card-title">Live Approach Telemetry</div>
+          <div id="telemetryRows">
+            <div class="tel-row" data-tel="NORTH"><span class="sig-dot"></span><span class="tel-lbl">NORTH Q:0 PCU:0.0</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0/45s</span></div>
+            <div class="tel-row" data-tel="EAST"><span class="sig-dot"></span><span class="tel-lbl">EAST  Q:0 PCU:0.0</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0/45s</span></div>
+            <div class="tel-row" data-tel="SOUTH"><span class="sig-dot"></span><span class="tel-lbl">SOUTH Q:0 PCU:0.0</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0/45s</span></div>
+            <div class="tel-row" data-tel="WEST"><span class="sig-dot"></span><span class="tel-lbl">WEST  Q:0 PCU:0.0</span><div class="wait-track"><div class="wait-fill"></div></div><span class="tel-wait">0.0/45s</span></div>
+          </div>
+          <div class="kpi-grid">
+            <div id="kpiAvgWait">Avg Wait: 0.0s</div>
+            <div id="kpiMaxWait">Max Wait: 0.0s</div>
+            <div id="kpiCleared" style="color:var(--blue)">Cleared: 0 veh</div>
+            <div id="kpiEmerg" style="color:var(--green)">Emerg Avg: 0.0s (0)</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <button id="btnOpenCompare" class="btn-compare">Compare Fixed vs Adaptive Policies</button>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Comparison Modal -->
+  <div id="compareModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="compareModalTitle" style="font-size:17px">3-Mode Policy Comparison</h2>
+        <div style="display:flex; gap:8px">
+          <button id="btnBenchAll" class="btn-sm" style="background:#2563eb; border-color:#2563eb; color:#fff">Benchmark All 5 Scenarios</button>
+          <a id="btnExportCsv" href="/api/corridor/export_csv" download="corridor_comparison_report.csv" class="btn-sm" style="background:var(--green); border-color:var(--green); color:#052e16; text-decoration:none">Export CSV</a>
+          <button id="btnCloseCompare" class="btn-sm">Close</button>
+        </div>
+      </div>
+      <div class="modal-kpis" id="compareKpis"></div>
+      <div class="charts-grid">
+        <div class="chart-box"><canvas id="barChartCanvas"></canvas></div>
+        <div class="chart-box"><canvas id="lineChartCanvas"></canvas></div>
+      </div>
+      <div class="bench-table-wrap" id="benchTableWrap">
+        <span style="color:var(--muted)">Deterministic multi-policy benchmark across identical traffic, office commuters, emergency round-trips, and zebra crossings.</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ROAD_HALF = 9.3;
+    const LANE_W = 4.4;
+    const MEDIAN_HALF = 0.5;
+    const CROSSWALK_START = 9.5;
+    const CROSSWALK_END = 12.7;
+    const STOP_OFFSET = 14.0;
+    const APPROACHES = ["NORTH", "EAST", "SOUTH", "WEST"];
+    const J_ORDER = ["J1", "J2", "J3", "J4", "J5", "J6"];
+
+    let activeMode = "corridor";
+    let corridorState = null;
+    let singleState = null;
+    let mapStatic = null;
+    let scenariosLoaded = false;
+
+    let cam = { cx: 0, cy: 0, zoom: 1.0, targetCx: 0, targetCy: 0, targetZoom: 1.0 };
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
+
+    let selectedApproach = "NORTH";
+    let selectedBurst = 1;
+    let corrPedJunction = "J5";
+    let corrVehJunction = "J1";
+    let corrVehApproach = "NORTH";
+    let corrVehBurst = 1;
+    let selectedHouseId = "AUTO";
+
+    const simCanvas = document.getElementById("simCanvas");
+    const ctx = simCanvas.getContext("2d");
+
+    async function postJson(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+      return res.json();
+    }
+
+    function applyModeUI(mode) {
+      activeMode = mode;
+      const isCorr = mode === "corridor";
+      document.getElementById("btnModeCorridor").classList.toggle("active", isCorr);
+      document.getElementById("btnModeSingle").classList.toggle("active", !isCorr);
+      document.getElementById("corridorPanel").classList.toggle("hidden", !isCorr);
+      document.getElementById("singlePanel").classList.toggle("hidden", isCorr);
+      document.getElementById("cameraJumps").classList.toggle("hidden", !isCorr);
+      document.getElementById("zoomToolbar").classList.toggle("hidden", !isCorr);
+      document.getElementById("btnBenchAll").classList.toggle("hidden", isCorr);
+      document.getElementById("btnExportCsv").href = isCorr ? "/api/corridor/export_csv" : "/api/export_csv";
+    }
+
+    document.getElementById("btnModeCorridor").addEventListener("click", async () => {
+      await postJson("/api/mode", { mode: "corridor" });
+      applyModeUI("corridor");
+    });
+    document.getElementById("btnModeSingle").addEventListener("click", async () => {
+      await postJson("/api/mode", { mode: "single" });
+      applyModeUI("single");
+    });
+
+    function setCameraFocus(target) {
+      if (target === "overview") {
+        cam.targetCx = 0; cam.targetCy = 0; cam.targetZoom = 1.0;
+      } else if (target === "H1") {
+        cam.targetCx = 240; cam.targetCy = -225; cam.targetZoom = 2.4;
+      } else if (target === "H2") {
+        cam.targetCx = 240; cam.targetCy = 225; cam.targetZoom = 2.4;
+      } else if (target === "FS") {
+        cam.targetCx = -220; cam.targetCy = 100; cam.targetZoom = 2.4;
+      } else if (target === "OFFICE") {
+        cam.targetCx = 275; cam.targetCy = -10; cam.targetZoom = 2.6;
+      } else if (corridorState && corridorState.junctions && corridorState.junctions[target]) {
+        const j = corridorState.junctions[target];
+        cam.targetCx = j.x; cam.targetCy = j.y; cam.targetZoom = 3.1;
+      }
+    }
+
+    document.querySelectorAll("[data-cam]").forEach((btn) => {
+      btn.addEventListener("click", () => setCameraFocus(btn.dataset.cam));
+    });
+    document.querySelectorAll("[data-jtel]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const jid = row.dataset.jtel;
+        setCameraFocus(jid);
+        corrVehJunction = jid;
+        corrPedJunction = jid;
+        document.querySelectorAll("#corrJuncPills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.cj === jid));
+        document.querySelectorAll("#pedJuncPills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.pj === jid));
+      });
+    });
+
+    function getBaseScale(w, h) {
+      return Math.min((w - 20) / 860.0, (h - 20) / 715.0);
+    }
+
+    document.getElementById("btnZoomIn").addEventListener("click", () => {
+      cam.targetZoom = Math.min(5.0, cam.targetZoom * 1.3);
+    });
+    document.getElementById("btnZoomOut").addEventListener("click", () => {
+      cam.targetZoom = Math.max(0.45, cam.targetZoom / 1.3);
+    });
+    document.getElementById("btnZoomFit").addEventListener("click", () => setCameraFocus("overview"));
+
+    simCanvas.addEventListener("wheel", (e) => {
+      if (activeMode !== "corridor") return;
+      e.preventDefault();
+      const rect = simCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const w = simCanvas.clientWidth || 800;
+      const h = simCanvas.clientHeight || 700;
+      const baseScale = getBaseScale(w, h);
+      const oldScale = baseScale * cam.zoom;
+      const wx = cam.cx + (mx - w * 0.5) / oldScale;
+      const wy = cam.cy + (my - h * 0.5) / oldScale;
+
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      const nextZoom = Math.max(0.45, Math.min(5.0, cam.zoom * factor));
+      const newScale = baseScale * nextZoom;
+      cam.zoom = cam.targetZoom = nextZoom;
+      cam.cx = cam.targetCx = wx - (mx - w * 0.5) / newScale;
+      cam.cy = cam.targetCy = wy - (my - h * 0.5) / newScale;
+    }, { passive: false });
+
+    simCanvas.addEventListener("mousedown", (e) => {
+      if (activeMode !== "corridor") return;
+      isDragging = true;
+      simCanvas.classList.add("dragging");
+      dragStart = { x: e.clientX, y: e.clientY, cx: cam.cx, cy: cam.cy, moved: false };
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      if (Math.hypot(dx, dy) > 4) dragStart.moved = true;
+      const w = simCanvas.clientWidth || 800;
+      const h = simCanvas.clientHeight || 700;
+      const s = getBaseScale(w, h) * cam.zoom;
+      cam.cx = cam.targetCx = dragStart.cx - dx / s;
+      cam.cy = cam.targetCy = dragStart.cy - dy / s;
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      simCanvas.classList.remove("dragging");
+      if (!dragStart.moved && activeMode === "corridor" && corridorState) {
+        const rect = simCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const w = simCanvas.clientWidth || 800;
+        const h = simCanvas.clientHeight || 700;
+        const s = getBaseScale(w, h) * cam.zoom;
+        const wx = cam.cx + (mx - w * 0.5) / s;
+        const wy = cam.cy + (my - h * 0.5) / s;
+        Object.values(corridorState.junctions).forEach((j) => {
+          if (Math.hypot(wx - j.x, wy - j.y) < 20) {
+            setCameraFocus(j.jid);
+            corrVehJunction = j.jid;
+            corrPedJunction = j.jid;
+            document.querySelectorAll("#corrJuncPills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.cj === j.jid));
+            document.querySelectorAll("#pedJuncPills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.pj === j.jid));
+          }
+        });
+        if (mapStatic && mapStatic.houses) {
+          mapStatic.houses.forEach((h) => {
+            if (Math.hypot(wx - h.x, wy - h.y) < 16) {
+              selectedHouseId = h.id;
+              document.querySelectorAll("#housePills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.house === h.id));
+              document.getElementById("corrToast").textContent = `Selected target: ${h.name} (${h.short})`;
+            }
+          });
+        }
+      }
+    });
+
+    // --- Policy, Time-of-Day & Algorithm Reload Events ---
+    document.querySelectorAll("#corrPolicyPills .pill-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const r = await postJson("/api/corridor/policy", { policy: b.dataset.cpol });
+        if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+      });
+    });
+
+    document.querySelectorAll("#timePills .pill-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const hr = Number(b.dataset.hour);
+        const r = await postJson("/api/corridor/time_of_day", { hour: hr, reseed: true });
+        if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+      });
+    });
+
+    document.getElementById("btnReloadAlgo").addEventListener("click", async () => {
+      const r = await postJson("/api/reload_algorithm", {});
+      document.getElementById("corrToast").textContent = r.toast || "Reloaded algorithm files";
+    });
+
+    // --- Corridor Dispatch / Pedestrians / Playback ---
+    document.querySelectorAll("#housePills .pill-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        selectedHouseId = b.dataset.house;
+        document.querySelectorAll("#housePills .pill-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+      });
+    });
+    document.getElementById("btnH1Amb").addEventListener("click", async () => {
+      const body = selectedHouseId === "AUTO" ? { facility: "H1" } : { facility: "H1", house_id: selectedHouseId };
+      const r = await postJson("/api/corridor/dispatch_facility", body);
+      if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+    });
+    document.getElementById("btnH2Amb").addEventListener("click", async () => {
+      const body = selectedHouseId === "AUTO" ? { facility: "H2" } : { facility: "H2", house_id: selectedHouseId };
+      const r = await postJson("/api/corridor/dispatch_facility", body);
+      if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+    });
+    document.getElementById("btnFSFire").addEventListener("click", async () => {
+      const body = selectedHouseId === "AUTO" ? { facility: "FS" } : { facility: "FS", house_id: selectedHouseId };
+      const r = await postJson("/api/corridor/dispatch_facility", body);
+      if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+    });
+
+    document.querySelectorAll("#pedJuncPills .pill-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        corrPedJunction = b.dataset.pj;
+        document.querySelectorAll("#pedJuncPills .pill-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+      });
+    });
+    document.getElementById("btnTriggerZebra").addEventListener("click", async () => {
+      const r = await postJson("/api/corridor/pedestrians", { junction: corrPedJunction, count: 6 });
+      if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+    });
+    document.getElementById("chkAutoPeds").addEventListener("change", async (e) => {
+      await postJson("/api/corridor/playback", { auto_pedestrians: e.target.checked });
+    });
+
+    document.querySelectorAll("#corrJuncPills .pill-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        corrVehJunction = b.dataset.cj;
+        document.querySelectorAll("#corrJuncPills .pill-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+      });
+    });
+    document.querySelectorAll("#corrAppPills .pill-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        corrVehApproach = b.dataset.ca;
+        document.querySelectorAll("#corrAppPills .pill-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+      });
+    });
+    document.querySelectorAll("#corrBurstPills .pill-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        corrVehBurst = Number(b.dataset.cb);
+        document.querySelectorAll("#corrBurstPills .pill-btn").forEach((x) => x.classList.remove("active-green"));
+        b.classList.add("active-green");
+      });
+    });
+    document.querySelectorAll("[data-cdispatch]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const r = await postJson("/api/corridor/dispatch", {
+          junction: corrVehJunction,
+          approach: corrVehApproach,
+          vtype: b.dataset.cdispatch,
+          burst: corrVehBurst,
+        });
+        if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+      });
+    });
+
+    document.getElementById("btnCorrPause").addEventListener("click", async () => {
+      await postJson("/api/corridor/playback", { paused: !(corridorState && corridorState.paused) });
+    });
+    document.getElementById("btnCorrStop").addEventListener("click", async () => {
+      const r = await postJson("/api/corridor/playback", { stop: true });
+      if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+    });
+    document.getElementById("btnCorrReload").addEventListener("click", async () => {
+      const r = await postJson("/api/corridor/playback", { reload: true });
+      if (r.toast) document.getElementById("corrToast").textContent = r.toast;
+    });
+    document.querySelectorAll("#corrSpeedPills .pill-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await postJson("/api/corridor/playback", { speed_mult: Number(b.dataset.cspd) });
+      });
+    });
+    document.getElementById("chkCorrAuto").addEventListener("change", async (e) => {
+      await postJson("/api/corridor/playback", { auto_spawn: e.target.checked });
+    });
+
+    // --- Single Junction Panel Events ---
+    document.querySelectorAll("#approachPills .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedApproach = btn.dataset.app;
+        document.querySelectorAll("#approachPills .pill-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
+    document.querySelectorAll("#burstPills .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedBurst = Number(btn.dataset.burst);
+        document.querySelectorAll("#burstPills .pill-btn").forEach((b) => b.classList.remove("active-green"));
+        btn.classList.add("active-green");
+      });
+    });
+    async function doSingleDispatch(vtype) {
+      const resp = await postJson("/api/dispatch", { approach: selectedApproach, vtype, burst: selectedBurst });
+      if (resp.toast) document.getElementById("dispatchToast").textContent = resp.toast;
+    }
+    document.getElementById("btnAmbulance").addEventListener("click", () => doSingleDispatch("AMBULANCE"));
+    document.getElementById("btnFireTruck").addEventListener("click", () => doSingleDispatch("FIRE_TRUCK"));
+    document.querySelectorAll("[data-dispatch]").forEach((btn) => {
+      btn.addEventListener("click", () => doSingleDispatch(btn.dataset.dispatch));
+    });
+    document.querySelectorAll("#policyPills .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => postJson("/api/policy", { policy: btn.dataset.policy }));
+    });
+    document.getElementById("btnPause").addEventListener("click", async () => {
+      await postJson("/api/playback", { paused: !(singleState && singleState.paused) });
+    });
+    document.getElementById("btnStop").addEventListener("click", async () => {
+      const r = await postJson("/api/playback", { stop: true });
+      if (r.toast) document.getElementById("dispatchToast").textContent = r.toast;
+    });
+    document.getElementById("btnReload").addEventListener("click", async () => {
+      const r = await postJson("/api/playback", { reload: true });
+      if (r.toast) document.getElementById("dispatchToast").textContent = r.toast;
+    });
+    document.querySelectorAll("#speedPills .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => postJson("/api/playback", { speed_mult: Number(btn.dataset.speed) }));
+    });
+    document.getElementById("chkAutoSpawn").addEventListener("change", async (e) => {
+      await postJson("/api/playback", { auto_spawn: e.target.checked });
+    });
+    document.getElementById("btnUpdateBounds").addEventListener("click", async () => {
+      await postJson("/api/bounds", {
+        g_min: Number(document.getElementById("inGMin").value),
+        g_max: Number(document.getElementById("inGMax").value),
+        w_max: Number(document.getElementById("inWMax").value),
+        t_fixed_green: Number(document.getElementById("inFixedG").value),
+      });
+    });
+    document.getElementById("scenSelect").addEventListener("change", async (e) => {
+      await postJson("/api/scenario", { name: e.target.value });
+      scenariosLoaded = false;
+    });
+    document.getElementById("btnApplyCounts").addEventListener("click", async () => {
+      await postJson("/api/counts", {
+        counts: {
+          NORTH: Number(document.getElementById("cntNORTH").value),
+          EAST: Number(document.getElementById("cntEAST").value),
+          SOUTH: Number(document.getElementById("cntSOUTH").value),
+          WEST: Number(document.getElementById("cntWEST").value),
+        },
+      });
+    });
+    document.getElementById("btnLoadCsv").addEventListener("click", () => document.getElementById("csvFileInput").click());
+    document.getElementById("csvFileInput").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      await postJson("/api/upload_csv", { csv_text: await f.text() });
+      scenariosLoaded = false;
+      e.target.value = "";
+    });
+
+    // --- Multi-Algorithm Comparison Modal ---
+    const compareModal = document.getElementById("compareModal");
+    async function openComparison(isCorridor) {
+      compareModal.classList.add("open");
+      document.getElementById("compareModalTitle").textContent = isCorridor
+        ? "6-Junction Corridor: Fixed vs Algorithms (180s)"
+        : "Single Junction: Fixed vs Adaptive Comparison (240s)";
+      document.getElementById("compareKpis").innerHTML = `<div class="mkpi" style="grid-column:span 4">Running deterministic corridor comparison...</div>`;
+      if (isCorridor) {
+        const res = await postJson("/api/corridor/compare", { duration: 180 });
+        renderCorridorCompare(res);
+      } else {
+        const res = await postJson("/api/compare", { duration: 240 });
+        renderSingleCompare(res);
+      }
+    }
+    document.getElementById("btnCorrCompare").addEventListener("click", () => openComparison(true));
+    document.getElementById("btnOpenCompare").addEventListener("click", () => openComparison(false));
+    document.getElementById("btnCloseCompare").addEventListener("click", () => compareModal.classList.remove("open"));
+    document.getElementById("btnBenchAll").addEventListener("click", async () => {
+      const btn = document.getElementById("btnBenchAll");
+      btn.textContent = "Benchmarking...";
+      btn.disabled = true;
+      const res = await postJson("/api/benchmark_all", { duration: 240 });
+      btn.textContent = "Benchmark All 5 Scenarios";
+      btn.disabled = false;
+      document.getElementById("benchTableWrap").innerHTML = `
+        <table class="bench">
+          <thead><tr><th>Scenario</th><th>Fixed Avg</th><th>Adap Avg</th><th>Saved</th><th>Fixed Max</th><th>Adap Max</th><th>Emerg (F / A)</th></tr></thead>
+          <tbody>${res.rows.map((r) => `
+            <tr><td><strong>${r.scenario}</strong></td><td>${r.fixed_avg.toFixed(1)}s</td><td>${r.adaptive_avg.toFixed(1)}s</td>
+            <td style="color:${r.saved_pct >= 0 ? '#10b981' : '#f59e0b'};font-weight:700">${r.saved_pct >= 0 ? '+' : ''}${r.saved_pct.toFixed(1)}%</td>
+            <td>${r.fixed_max.toFixed(1)}s</td><td>${r.adaptive_max.toFixed(1)}s</td>
+            <td>${r.fixed_emerg.toFixed(1)}s / <strong style="color:#10b981">${r.adaptive_emerg.toFixed(1)}s</strong></td></tr>`).join("")}
+          </tbody>
+        </table>`;
+    });
+
+    function prepChartCanvas(id) {
+      const el = document.getElementById(id);
+      const dpr = window.devicePixelRatio || 1;
+      const w = el.clientWidth || 450;
+      const h = 255;
+      el.width = Math.round(w * dpr);
+      el.height = Math.round(h * dpr);
+      const c = el.getContext("2d");
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { c, w, h };
+    }
+
+    function drawMultiBars(title, labels, seriesList) {
+      const { c, w, h } = prepChartCanvas("barChartCanvas");
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = "#f1f5f9"; c.font = "bold 12px Segoe UI"; c.fillText(title, 12, 15);
+
+      let lx = 12;
+      seriesList.forEach((s) => {
+        c.fillStyle = s.color; c.fillRect(lx, 22, 10, 8);
+        c.fillStyle = "#cbd5e1"; c.font = "10px Segoe UI"; c.fillText(s.label, lx + 14, 30);
+        lx += 90;
+      });
+
+      const padL = 42, padR = 14, padT = 46, padB = 30;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const allVals = seriesList.flatMap((s) => s.vals);
+      const yMax = Math.max(20, ...allVals) * 1.22;
+
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + ph * (1 - i / 4);
+        c.strokeStyle = "#24324a"; c.beginPath(); c.moveTo(padL, y); c.lineTo(padL + pw, y); c.stroke();
+        c.fillStyle = "#94a3b8"; c.font = "10px Segoe UI"; c.textAlign = "right";
+        c.fillText(`${(yMax * i / 4).toFixed(0)}s`, padL - 6, y + 3);
+      }
+
+      const gw = pw / labels.length;
+      const nBars = seriesList.length;
+      const bw = Math.min(20, (gw * 0.78) / nBars);
+      c.textAlign = "center";
+      labels.forEach((lbl, i) => {
+        const gx = padL + gw * (i + 0.5);
+        const startX = gx - (nBars * bw + (nBars - 1) * 2) * 0.5;
+        seriesList.forEach((s, bi) => {
+          const val = s.vals[i];
+          const bh = (val / yMax) * ph;
+          const bx = startX + bi * (bw + 2);
+          c.fillStyle = s.color;
+          c.fillRect(bx, padT + ph - bh, bw, bh);
+          c.fillStyle = "#e2e8f0"; c.font = "9px Segoe UI";
+          c.fillText(val.toFixed(0), bx + bw * 0.5, padT + ph - bh - 4);
+        });
+        c.fillStyle = "#f1f5f9"; c.font = "bold 11px Segoe UI";
+        c.fillText(lbl, gx, padT + ph + 16);
+      });
+      c.textAlign = "left";
+    }
+
+    function drawMultiTrajectory(ts, curves, wMax) {
+      const { c, w, h } = prepChartCanvas("lineChartCanvas");
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = "#f1f5f9"; c.font = "bold 12px Segoe UI"; c.fillText("Waiting Time Trajectory", 12, 15);
+      if (!ts.length) return;
+
+      let lx = 12;
+      curves.forEach((cv) => {
+        c.fillStyle = cv.color; c.fillRect(lx, 24, 12, 3);
+        c.fillStyle = "#cbd5e1"; c.font = "10px Segoe UI"; c.fillText(cv.label, lx + 16, 29);
+        lx += 90;
+      });
+
+      const padL = 42, padR = 16, padT = 46, padB = 30;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const tMax = ts[ts.length - 1] || 180;
+      const allY = curves.flatMap((cv) => cv.vals).concat([wMax]);
+      const yMax = Math.max(wMax * 1.15, ...allY) * 1.1;
+
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + ph * (1 - i / 4);
+        c.strokeStyle = "#24324a"; c.beginPath(); c.moveTo(padL, y); c.lineTo(padL + pw, y); c.stroke();
+        c.fillStyle = "#94a3b8"; c.font = "10px Segoe UI"; c.textAlign = "right";
+        c.fillText(`${(yMax * i / 4).toFixed(0)}s`, padL - 6, y + 3);
+      }
+      const yW = padT + ph * (1 - wMax / yMax);
+      c.save(); c.setLineDash([5, 4]); c.strokeStyle = "#ef4444"; c.lineWidth = 1.3;
+      c.beginPath(); c.moveTo(padL, yW); c.lineTo(padL + pw, yW); c.stroke(); c.restore();
+      c.fillStyle = "#fca5a5"; c.font = "bold 10px Segoe UI"; c.textAlign = "left";
+      c.fillText(`W_max (${wMax.toFixed(0)}s)`, padL + 6, yW - 5);
+
+      curves.forEach((cv) => {
+        c.strokeStyle = cv.color; c.lineWidth = 2; c.beginPath();
+        ts.forEach((tv, i) => {
+          const px = padL + (tv / tMax) * pw;
+          const py = padT + ph * (1 - cv.vals[i] / yMax);
+          if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        });
+        c.stroke();
+      });
+      c.fillStyle = "#94a3b8"; c.font = "10px Segoe UI"; c.textAlign = "center";
+      [0, 0.25, 0.5, 0.75, 1].forEach((f) => c.fillText(`${(tMax * f).toFixed(0)}s`, padL + f * pw, padT + ph + 16));
+      c.textAlign = "left";
+    }
+
+    function renderCorridorCompare(r) {
+      const algos = [{ key: "algo_1", label: "Algo 1", color: "#10b981", data: r.algo_1 || r.adaptive }];
+      if (r.algo_2 && r.algo_2.implemented) algos.push({ key: "algo_2", label: "Algo 2", color: "#f59e0b", data: r.algo_2 });
+      if (r.algo_3 && r.algo_3.implemented) algos.push({ key: "algo_3", label: "Algo 3", color: "#a855f7", data: r.algo_3 });
+
+      const avgVals = [r.fixed.avg_wait.toFixed(1) + "s"].concat(algos.map((a) => a.data.avg_wait.toFixed(1) + "s"));
+      const avgLbls = ["Fixed"].concat(algos.map((a) => a.label));
+      const emVals = ["Fix:" + r.fixed.emergency_avg_wait.toFixed(1) + "s"].concat(algos.map((a) => `${a.label}:${a.data.emergency_avg_wait.toFixed(1)}s`));
+      const maxVals = [r.fixed.max_wait.toFixed(1) + "s"].concat(algos.map((a) => a.data.max_wait.toFixed(1) + "s"));
+      const tpVals = [String(r.fixed.throughput)].concat(algos.map((a) => String(a.data.throughput)));
+
+      const kpis = [
+        {
+          t: `Avg Wait (${avgLbls.join(" / ")})`,
+          v: avgVals.join(" / "),
+          s: `Algo 1 ${r.avg_wait_reduction_pct >= 0 ? "+" : ""}${r.avg_wait_reduction_pct}% vs Fixed`,
+          c: "#10b981",
+        },
+        {
+          t: "Emergency Avg Wait",
+          v: emVals.join(" | "),
+          s: `${r.emergency_wait_reduction_pct >= 0 ? "+" : ""}${r.emergency_wait_reduction_pct}% Faster Hospitals/Fire`,
+          c: "#10b981",
+        },
+        {
+          t: `Max Wait (${avgLbls.join(" / ")})`,
+          v: maxVals.join(" / "),
+          s: `Target W_max = ${r.w_max.toFixed(0)}s`,
+          c: "#38bdf8",
+        },
+        {
+          t: "Throughput & Zebra",
+          v: tpVals.join(" / "),
+          s: `Peds: ${(r.algo_1 || r.adaptive).peds_crossed} | Missions: ${(r.algo_1 || r.adaptive).missions_completed}`,
+          c: "#f59e0b",
+        },
+      ];
+      document.getElementById("compareKpis").innerHTML = kpis.map((k) => `
+        <div class="mkpi"><div class="mkpi-title">${k.t}</div><div class="mkpi-val">${k.v}</div><div class="mkpi-sub" style="color:${k.c}">${k.s}</div></div>
+      `).join("");
+
+      const barSeries = [{ label: "Fixed", color: "#64748b", vals: J_ORDER.map((j) => r.fixed.per_junction_avg_wait[j]) }]
+        .concat(algos.map((a) => ({ label: a.label, color: a.color, vals: J_ORDER.map((j) => a.data.per_junction_avg_wait[j]) })));
+      drawMultiBars("Junction Load (J1–J6) Avg Max-Wait", J_ORDER, barSeries);
+
+      const lineSeries = [{ label: "Fixed", color: "#94a3b8", vals: r.fixed.series_avg_wait }]
+        .concat(algos.map((a) => ({ label: a.label, color: a.color, vals: a.data.series_avg_wait })));
+      drawMultiTrajectory(r.fixed.series_t, lineSeries, r.w_max);
+
+      const blankFiles = [];
+      if (!r.algo_2 || !r.algo_2.implemented) blankFiles.push("algorithm_2_custom.py (Blank)");
+      if (!r.algo_3 || !r.algo_3.implemented) blankFiles.push("algorithm_3_custom.py (Blank)");
+      const blankNote = blankFiles.length
+        ? ` Ready to code: <strong>${blankFiles.join(", ")}</strong> — once implemented, they automatically appear in these charts.`
+        : " All 3 algorithm files are active and compared above.";
+      document.getElementById("benchTableWrap").innerHTML = `<span style="color:var(--muted)">6-junction benchmark (${r.demand_profile}) with Corporate Office commuters, Hospitals 1/2, Fire Station, and Zebra Crossings.${blankNote}</span>`;
+    }
+
+    function renderSingleCompare(r) {
+      const kpis = [
+        { t: "Avg Waiting Time", v: `Fixed: ${r.fixed.avg_wait.toFixed(1)}s | Adap: ${r.adaptive.avg_wait.toFixed(1)}s`, s: `${r.avg_wait_reduction_pct >= 0 ? '+' : ''}${r.avg_wait_reduction_pct.toFixed(1)}% vs Fixed`, c: "#10b981" },
+        { t: "Max Waiting Time", v: `Fixed: ${r.fixed.max_wait.toFixed(1)}s | Adap: ${r.adaptive.max_wait.toFixed(1)}s`, s: `Cap W_max=${r.w_max.toFixed(0)}s`, c: "#38bdf8" },
+        { t: "Emergency Avg Wait", v: `Fixed: ${r.fixed.emergency_avg_wait.toFixed(1)}s | Adap: ${r.adaptive.emergency_avg_wait.toFixed(1)}s`, s: `${r.emergency_wait_reduction_pct >= 0 ? '+' : ''}${r.emergency_wait_reduction_pct.toFixed(1)}% Faster`, c: "#10b981" },
+        { t: "Vehicles Cleared", v: `Fixed: ${r.fixed.throughput} | Adap: ${r.adaptive.throughput}`, s: `Viol: ${r.fixed.w_max_violations} vs ${r.adaptive.w_max_violations}`, c: "#38bdf8" },
+      ];
+      document.getElementById("compareKpis").innerHTML = kpis.map((k) => `
+        <div class="mkpi"><div class="mkpi-title">${k.t}</div><div class="mkpi-val">${k.v}</div><div class="mkpi-sub" style="color:${k.c}">${k.s}</div></div>
+      `).join("");
+      drawMultiBars("Average Wait by Approach", APPROACHES, [
+        { label: "Fixed", color: "#64748b", vals: APPROACHES.map((a) => r.fixed.per_approach_avg_wait[a]) },
+        { label: "Adaptive", color: "#10b981", vals: APPROACHES.map((a) => r.adaptive.per_approach_avg_wait[a]) },
+      ]);
+      drawMultiTrajectory(
+        r.fixed.series_t,
+        [
+          { label: "Fixed Avg", color: "#94a3b8", vals: r.fixed.series_avg_wait },
+          { label: "Adap Avg", color: "#10b981", vals: r.adaptive.series_avg_wait },
+          { label: "Adap Max", color: "#f59e0b", vals: r.adaptive.series_max_wait },
+        ],
+        r.w_max
+      );
+    }
+
+    // --- Telemetry Sync ---
+    function syncCorridorUi(s) {
+      document.querySelectorAll("#corrPolicyPills .pill-btn").forEach((b) => {
+        b.classList.remove("active", "active-green", "active-amber", "active-purple");
+        if (b.dataset.cpol === s.policy) {
+          if (s.policy === "FIXED") b.classList.add("active");
+          else if (s.policy === "ALGO_2") b.classList.add("active-amber");
+          else if (s.policy === "ALGO_3") b.classList.add("active-purple");
+          else b.classList.add("active-green");
+        }
+      });
+      document.getElementById("algoSubBox").classList.toggle("hidden", s.policy === "FIXED");
+      const activeAlgo = s.algorithms && s.algorithms[s.policy];
+      if (activeAlgo) {
+        document.getElementById("algoFileLabel").innerHTML = `File: <code>${activeAlgo.file}</code>`;
+        const sb = document.getElementById("algoStatusBadge");
+        if (activeAlgo.error) {
+          sb.textContent = `Status: ${activeAlgo.status} (Fixed fallback)`;
+          sb.style.color = "#fca5a5";
+        } else if (activeAlgo.implemented) {
+          sb.textContent = `Status: Active (${activeAlgo.name})`;
+          sb.style.color = "#86efac";
+        } else {
+          sb.textContent = "Status: Blank — edit file to code (Fixed fallback)";
+          sb.style.color = "#fcd34d";
+        }
+      }
+
+      // Clock badge + active time-of-day pill
+      const hh = Math.floor(s.sim_hour || 8.5);
+      const mm = Math.floor(((s.sim_hour || 8.5) - hh) * 60);
+      const pShort = (s.time_period || "MORNING_PEAK").replace("_PEAK", "");
+      document.getElementById("clockBadge").textContent = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} ${pShort}`;
+      document.querySelectorAll("#timePills .pill-btn").forEach((b) => {
+        const bh = Number(b.dataset.hour);
+        const same = (s.time_period === "MORNING_PEAK" && bh === 8.5)
+          || (s.time_period === "MIDDAY" && bh === 13.0)
+          || (s.time_period === "EVENING_PEAK" && bh === 18.0)
+          || (s.time_period === "NIGHT" && bh === 22.5);
+        b.classList.toggle("active", same);
+      });
+
+      document.getElementById("btnCorrPause").textContent = s.paused ? "Start" : "Pause";
+      document.querySelectorAll("#corrSpeedPills .pill-btn").forEach((b) => b.classList.toggle("active", Math.abs(Number(b.dataset.cspd) - s.speed_mult) < 1e-4));
+      document.getElementById("chkCorrAuto").checked = Boolean(s.auto_spawn);
+      document.getElementById("chkAutoPeds").checked = Boolean(s.auto_pedestrians);
+      if (s.toast) document.getElementById("corrToast").textContent = s.toast;
+
+      const wMax = Math.max(1, s.bounds.w_max);
+      J_ORDER.forEach((jid) => {
+        const j = s.junctions[jid];
+        if (!j) return;
+        const row = document.querySelector(`[data-jtel="${jid}"]`);
+        const dot = row.querySelector(".sig-dot");
+        let dotHex = "#10b981";
+        if (j.ped_state === "WALK") dotHex = "#38bdf8";
+        else if (j.emergency_active) dotHex = "#ef4444";
+        else if (j.phase_state === "YELLOW") dotHex = "#f59e0b";
+        dot.style.background = dotHex;
+
+        const tag = j.emergency_active ? " [EM]" : (j.ped_state !== "IDLE" ? " [WALK]" : "");
+        row.querySelector(".tel-lbl").textContent = `${jid} ${j.active_approach[0]} Q:${String(j.queued).padEnd(2)} P:${j.pcu.toFixed(0)}${tag}`;
+        const frac = Math.min(1, j.max_wait / wMax);
+        const fill = row.querySelector(".wait-fill");
+        fill.style.width = `${(frac * 100).toFixed(1)}%`;
+        fill.style.background = frac < 0.55 ? "#10b981" : (frac < 0.85 ? "#f59e0b" : "#ef4444");
+        row.querySelector(".tel-wait").textContent = `${j.max_wait.toFixed(1)}s`;
+      });
+
+      document.getElementById("cKpiAvg").textContent = `Avg Wait: ${s.global.avg_wait.toFixed(1)}s`;
+      document.getElementById("cKpiMax").textContent = `Max Wait: ${s.global.max_wait.toFixed(1)}s`;
+      document.getElementById("cKpiCleared").textContent = `Cleared: ${s.global.total_cleared} | Missions: ${s.global.missions_completed || 0}`;
+      const off = s.office_stats || { inward_arrivals: 0, outward_departures: 0 };
+      document.getElementById("cKpiOffice").textContent = `Office In/Out: ${off.inward_arrivals} / ${off.outward_departures} | Peds: ${s.global.peds_crossed}`;
+    }
+
+    function syncSingleUi(s) {
+      if (!scenariosLoaded && s.scenarios) {
+        const sel = document.getElementById("scenSelect");
+        sel.innerHTML = s.scenarios.map((sc) => `<option value="${sc.name}">${sc.name}</option>`).join("");
+        sel.value = s.scenario_name;
+        APPROACHES.forEach((a) => {
+          const inp = document.getElementById(`cnt${a}`);
+          if (inp && document.activeElement !== inp) inp.value = s.counts[a];
+        });
+        scenariosLoaded = true;
+      }
+      document.querySelectorAll("#policyPills .pill-btn").forEach((b) => {
+        b.classList.remove("active", "active-green", "active-amber", "active-purple");
+        if (b.dataset.policy === s.policy) {
+          if (s.policy === "FIXED") b.classList.add("active");
+          else if (s.policy === "ALGO_2") b.classList.add("active-amber");
+          else if (s.policy === "ALGO_3") b.classList.add("active-purple");
+          else b.classList.add("active-green");
+        }
+      });
+      document.getElementById("btnPause").textContent = s.paused ? "Start" : "Pause";
+      document.querySelectorAll("#speedPills .pill-btn").forEach((b) => b.classList.toggle("active", Math.abs(Number(b.dataset.speed) - s.speed_mult) < 1e-4));
+      document.getElementById("chkAutoSpawn").checked = Boolean(s.auto_spawn);
+      if (s.toast) document.getElementById("dispatchToast").textContent = s.toast;
+
+      const wMax = Math.max(1, s.bounds.w_max);
+      APPROACHES.forEach((app) => {
+        const row = document.querySelector(`[data-tel="${app}"]`);
+        const sigCol = s.signals[app].color;
+        const dotHex = sigCol === "GREEN" ? "#10b981" : (sigCol === "YELLOW" ? "#f59e0b" : "#ef4444");
+        row.querySelector(".sig-dot").style.background = dotHex;
+        const ap = s.approaches[app];
+        const emTag = ap.emergency_count > 0 ? (ap.emergency_type.includes("Ambulance") ? " [AMB]" : " [FIRE]") : "";
+        row.querySelector(".tel-lbl").textContent = `${app.padEnd(5)} Q:${String(ap.queued).padEnd(2)} PCU:${ap.pcu.toFixed(1)}${emTag}`;
+        const frac = Math.min(1, ap.max_wait / wMax);
+        const fill = row.querySelector(".wait-fill");
+        fill.style.width = `${(frac * 100).toFixed(1)}%`;
+        fill.style.background = frac < 0.55 ? "#10b981" : (frac < 0.85 ? "#f59e0b" : "#ef4444");
+        row.querySelector(".tel-wait").textContent = `${ap.max_wait.toFixed(1)}/${wMax.toFixed(0)}s`;
+      });
+      document.getElementById("kpiAvgWait").textContent = `Avg Wait: ${s.global.avg_wait.toFixed(1)}s`;
+      document.getElementById("kpiMaxWait").textContent = `Max Wait: ${s.global.max_wait.toFixed(1)}s`;
+      document.getElementById("kpiCleared").textContent = `Cleared: ${s.global.total_cleared} veh`;
+      document.getElementById("kpiEmerg").textContent = `Emerg Avg: ${s.global.emergency_avg_wait.toFixed(1)}s (${s.global.emergency_cleared})`;
+    }
+
+    async function pollLoop() {
+      try {
+        if (activeMode === "corridor") {
+          const url = mapStatic ? "/api/corridor/state?static=0" : "/api/corridor/state";
+          const res = await fetch(url, { cache: "no-store" });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.map_static) mapStatic = data.map_static;
+            corridorState = data;
+            syncCorridorUi(data);
+          }
+        } else {
+          const res = await fetch("/api/state", { cache: "no-store" });
+          if (res.ok) {
+            singleState = await res.json();
+            syncSingleUi(singleState);
+          }
+        }
+      } catch (_e) {}
+      setTimeout(pollLoop, 35);
+    }
+
+    function drawVehicle(v, scale, w2s, simTime, flashPhase) {
+      const [px, py] = w2s(v.cx, v.cy);
+      const hl = v.length * 0.5;
+      const hw = v.width * 0.5;
+
+      if (v.is_emergency) {
+        const pulse = (simTime * 2.2) % 1.0;
+        const rPx = (v.length * 0.7 + pulse * 8.0) * scale;
+        ctx.save();
+        ctx.strokeStyle = flashPhase === 0 ? "rgba(239,68,68,0.88)" : "rgba(96,165,250,0.88)";
+        ctx.lineWidth = Math.max(1.5, 0.5 * scale);
+        ctx.beginPath(); ctx.arc(px, py, rPx, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(v.heading);
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = "rgba(5, 8, 14, 0.5)";
+      ctx.fillRect(-hl + 0.2, -hw + 0.2, v.length, v.width);
+
+      if (v.vtype === "CAR") {
+        ctx.fillStyle = v.color; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 0.14;
+        ctx.beginPath(); ctx.roundRect(-hl, -hw, v.length, v.width, 0.35); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(-hl * 0.48, -hw * 0.76, hl * 0.92, hw * 1.52);
+        ctx.fillStyle = v.color; ctx.fillRect(-hl * 0.28, -hw * 0.62, hl * 0.42, hw * 1.24);
+      } else if (v.vtype === "SCOOTER") {
+        ctx.fillStyle = v.color; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 0.12;
+        ctx.beginPath(); ctx.roundRect(-hl, -hw * 0.85, v.length, hw * 1.7, 0.35); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#f8fafc"; ctx.beginPath(); ctx.arc(-0.08, 0, 0.36, 0, Math.PI * 2); ctx.fill();
+      } else if (v.vtype === "BIKE") {
+        ctx.fillStyle = v.color; ctx.fillRect(-hl, -hw * 0.36, v.length, hw * 0.72);
+        ctx.fillStyle = "#cbd5e1"; ctx.fillRect(hl * 0.45, -hw * 1.15, 0.16, hw * 2.3);
+        ctx.fillStyle = "#111827"; ctx.strokeStyle = v.color; ctx.lineWidth = 0.1;
+        ctx.beginPath(); ctx.arc(-0.08, 0, 0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (v.vtype === "HEAVY") {
+        if (v.variant === "bus") {
+          ctx.fillStyle = v.color; ctx.fillRect(-hl, -hw, v.length, v.width);
+          ctx.fillStyle = "#0f172a"; ctx.fillRect(hl - 0.95, -hw * 0.85, 0.78, hw * 1.7);
+          ctx.fillStyle = "#e2e8f0"; ctx.fillRect(0.2, -hw * 0.55, 1.2, hw * 1.1); ctx.fillRect(-2.2, -hw * 0.55, 1.2, hw * 1.1);
+        } else {
+          const cabLen = 2.3;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillRect(-hl, -hw, v.length - cabLen - 0.25, v.width);
+          ctx.fillStyle = v.color; ctx.fillRect(hl - cabLen, -hw * 0.92, cabLen, hw * 1.84);
+          ctx.fillStyle = "#0f172a"; ctx.fillRect(hl - 0.85, -hw * 0.78, 0.68, hw * 1.56);
+        }
+      } else if (v.vtype === "AMBULANCE") {
+        ctx.fillStyle = "#f8fafc"; ctx.strokeStyle = "#991b1b"; ctx.lineWidth = 0.2;
+        ctx.fillRect(-hl, -hw, v.length, v.width); ctx.strokeRect(-hl, -hw, v.length, v.width);
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(hl - 0.95, -hw * 0.82, 0.78, hw * 1.64);
+        ctx.fillStyle = "#ef4444"; ctx.fillRect(-0.7, -0.75, 1.0, 1.5); ctx.fillRect(-1.05, -0.30, 1.7, 0.6);
+        ctx.fillStyle = flashPhase === 0 ? "#ef4444" : "#3b82f6"; ctx.fillRect(hl - 1.55, -hw * 0.8, 0.4, hw * 0.8);
+        ctx.fillStyle = flashPhase === 0 ? "#3b82f6" : "#ef4444"; ctx.fillRect(hl - 1.55, 0, 0.4, hw * 0.8);
+      } else if (v.vtype === "FIRE_TRUCK") {
+        ctx.fillStyle = "#dc2626"; ctx.strokeStyle = "#7f1d1d"; ctx.lineWidth = 0.2;
+        ctx.fillRect(-hl, -hw, v.length, v.width); ctx.strokeRect(-hl, -hw, v.length, v.width);
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(hl - 0.95, -hw * 0.84, 0.78, hw * 1.68);
+        ctx.fillStyle = "#cbd5e1"; ctx.fillRect(-hl + 0.4, -hw * 0.42, v.length - 2.4, hw * 0.84);
+        ctx.fillStyle = flashPhase === 0 ? "#fbbf24" : "#ef4444"; ctx.fillRect(hl - 1.6, -hw * 0.82, 0.45, hw * 0.82);
+        ctx.fillStyle = flashPhase === 0 ? "#ef4444" : "#fbbf24"; ctx.fillRect(hl - 1.6, 0, 0.45, hw * 0.82);
+      }
+
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(hl - 0.18, -hw * 0.72, 0.18, hw * 0.3);
+      ctx.fillRect(hl - 0.18, hw * 0.42, 0.18, hw * 0.3);
+
+      ctx.fillStyle = v.braking ? "#ff2424" : "#4c1111";
+      ctx.fillRect(-hl, -hw * 0.76, 0.18, hw * 0.36);
+      ctx.fillRect(-hl, hw * 0.40, 0.18, hw * 0.36);
+
+      if (v.turn !== "STRAIGHT" && Math.floor(simTime * 4) % 2 === 0) {
+        ctx.fillStyle = "#f59e0b";
+        const ySide = v.turn === "LEFT" ? -hw * 1.02 : hw * 0.78;
+        ctx.fillRect(hl - 0.42, ySide, 0.32, hw * 0.24);
+      }
+      ctx.restore();
+    }
+
+    function renderCorridorScene(w, h) {
+      if (document.getElementById("chkFollowEm").checked && corridorState && corridorState.vehicles) {
+        const em = corridorState.vehicles.find((v) => v.is_emergency);
+        if (em) {
+          cam.targetCx = em.cx;
+          cam.targetCy = em.cy;
+          cam.targetZoom = Math.max(cam.targetZoom, 2.4);
+        }
+      }
+      cam.cx += (cam.targetCx - cam.cx) * 0.14;
+      cam.cy += (cam.targetCy - cam.cy) * 0.14;
+      cam.zoom += (cam.targetZoom - cam.zoom) * 0.14;
+      document.getElementById("zoomPct").textContent = `${Math.round(cam.zoom * 100)}%`;
+
+      const scale = getBaseScale(w, h) * cam.zoom;
+      const w2s = (wx, wy) => [w * 0.5 + (wx - cam.cx) * scale, h * 0.5 + (wy - cam.cy) * scale];
+
+      ctx.fillStyle = "#0c1411";
+      ctx.fillRect(0, 0, w, h);
+
+      if (!mapStatic || !corridorState) {
+        ctx.fillStyle = "#94a3b8"; ctx.font = "bold 14px Segoe UI"; ctx.textAlign = "center";
+        ctx.fillText("Loading Expanded 6-Junction City Arterial Map...", w * 0.5, h * 0.5);
+        ctx.textAlign = "left";
+        return;
+      }
+
+      const simTime = corridorState.sim_time || 0;
+      const flashPhase = Math.floor(simTime * 6) % 2;
+
+      // City Blocks
+      if (mapStatic.city_blocks) {
+        mapStatic.city_blocks.forEach(([bx, by, bw, bh]) => {
+          const [sx, sy] = w2s(bx, by);
+          ctx.fillStyle = "#162030";
+          ctx.strokeStyle = "#223047";
+          ctx.lineWidth = 1;
+          ctx.fillRect(sx, sy, bw * scale, bh * scale);
+          ctx.strokeRect(sx, sy, bw * scale, bh * scale);
+        });
+      }
+
+      // Parks & Lakes
+      if (mapStatic.parks) {
+        mapStatic.parks.forEach((pk) => {
+          const [px, py] = w2s(pk.x, pk.y);
+          ctx.fillStyle = pk.kind === "water" ? "#0f2e4a" : "#122b1e";
+          ctx.strokeStyle = pk.kind === "water" ? "#0284c7" : "#1f5135";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.roundRect(px, py, pk.w * scale, pk.h * scale, 6); ctx.fill(); ctx.stroke();
+          if (cam.zoom >= 0.85) {
+            ctx.fillStyle = pk.kind === "water" ? "#7dd3fc" : "#86efac";
+            ctx.font = `600 ${Math.max(8, Math.round(2.4 * scale))}px Segoe UI`;
+            ctx.textAlign = "center";
+            ctx.fillText(pk.name, px + pk.w * 0.5 * scale, py + pk.h * 0.5 * scale);
+          }
+        });
+      }
+
+      // Branching Tree Roads
+      mapStatic.tree_branches.forEach((br) => {
+        ctx.save();
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.strokeStyle = "#2a3444";
+        ctx.lineWidth = Math.max(2.2, br.width * scale);
+        ctx.beginPath();
+        br.points.forEach(([px, py], i) => {
+          const [sx, sy] = w2s(px, py);
+          if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        });
+        ctx.stroke();
+
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = Math.max(0.7, 0.28 * scale);
+        ctx.setLineDash([4 * scale, 4 * scale]);
+        ctx.stroke();
+        ctx.restore();
+
+        if (cam.zoom >= 0.9) {
+          const mid = br.points[Math.floor(br.points.length / 2)];
+          const [lx, ly] = w2s(mid[0], mid[1]);
+          ctx.fillStyle = "rgba(148,163,184,0.85)";
+          ctx.font = `600 ${Math.max(8, Math.round(2.5 * scale))}px Segoe UI`;
+          ctx.textAlign = "center";
+          ctx.fillText(br.name, lx, ly - 5);
+        }
+      });
+
+      // Drivable Road Carriageways from segments
+      ctx.fillStyle = "#232b37";
+      ctx.strokeStyle = "#3b495e";
+      ctx.lineWidth = 1.2;
+      mapStatic.segments.forEach((seg) => {
+        const dx = seg.x1 - seg.x0;
+        const dy = seg.y1 - seg.y0;
+        const isHoriz = Math.abs(dx) > Math.abs(dy);
+        if (isHoriz) {
+          const xMin = Math.min(seg.x0, seg.x1);
+          const [sx, sy] = w2s(xMin, seg.y0 - ROAD_HALF);
+          ctx.fillRect(sx, sy, Math.abs(dx) * scale, ROAD_HALF * 2 * scale);
+        } else {
+          const yMin = Math.min(seg.y0, seg.y1);
+          const [sx, sy] = w2s(seg.x0 - ROAD_HALF, yMin);
+          ctx.fillRect(sx, sy, ROAD_HALF * 2 * scale, Math.abs(dy) * scale);
+        }
+      });
+
+      // Medians & dashed lane dividers along main arterial & branches
+      ctx.strokeStyle = "#eab308";
+      ctx.lineWidth = Math.max(0.9, 0.25 * scale);
+      [-0.22, 0.22].forEach((off) => {
+        const [x0, y0] = w2s(off, -340); const [x1, y1] = w2s(off, 340);
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      });
+      [-220, -110, 110, 220].forEach((jy) => {
+        [-0.22, 0.22].forEach((off) => {
+          const [x0, y0] = w2s(-380, jy + off); const [x1, y1] = w2s(380, jy + off);
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        });
+      });
+      [-0.22, 0.22].forEach((off) => {
+        const [x0, y0] = w2s(-380, off); const [x1, y1] = w2s(390, off);
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        const [nx0, ny0] = w2s(210 + off, -85); const [nx1, ny1] = w2s(210 + off, 85);
+        ctx.beginPath(); ctx.moveTo(nx0, ny0); ctx.lineTo(nx1, ny1); ctx.stroke();
+      });
+
+      // Purple Metro Line
+      ctx.save();
+      ctx.strokeStyle = "#a855f7";
+      ctx.lineWidth = Math.max(2, 1.4 * scale);
+      ctx.beginPath();
+      mapStatic.metro_corridor.forEach(([px, py], i) => {
+        const [sx, sy] = w2s(px, py);
+        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // Landmarks
+      mapStatic.landmarks.forEach((lm) => {
+        const [lx, ly] = w2s(lm.x, lm.y);
+        if (lm.kind === "metro") {
+          ctx.fillStyle = "#7e22ce"; ctx.strokeStyle = "#e9d5ff"; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(lx, ly, Math.max(7, 3.6 * scale), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#fff"; ctx.font = "bold 9px Segoe UI"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("M", lx, ly);
+        } else if (cam.zoom >= 0.75) {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+          ctx.strokeStyle = lm.kind === "mall" ? "#38bdf8" : "#475569";
+          ctx.font = `700 ${Math.max(8.5, Math.min(11.5, Math.round(3.0 * scale)))}px Segoe UI`;
+          const tw = ctx.measureText(lm.name).width + 8;
+          ctx.fillRect(lx - tw * 0.5, ly - 8, tw, 16);
+          ctx.strokeRect(lx - tw * 0.5, ly - 8, tw, 16);
+          ctx.fillStyle = lm.kind === "mall" ? "#7dd3fc" : "#cbd5e1";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(lm.name, lx, ly);
+        }
+      });
+
+      // Corporate Office Tech Park
+      if (mapStatic.corporate_office) {
+        const off = mapStatic.corporate_office;
+        const [ox, oy] = w2s(off.x, off.y);
+        const ow = Math.max(38, 42 * scale);
+        const oh = Math.max(22, 24 * scale);
+        ctx.fillStyle = "#082f49";
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(ox - ow * 0.5, oy - oh * 0.5, ow, oh, 6); ctx.fill(); ctx.stroke();
+        // Twin glass tower accents
+        ctx.fillStyle = "#0284c7";
+        ctx.fillRect(ox - ow * 0.36, oy - oh * 0.34, ow * 0.3, oh * 0.68);
+        ctx.fillRect(ox + ow * 0.06, oy - oh * 0.34, ow * 0.3, oh * 0.68);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `800 ${Math.max(9, Math.min(12, Math.round(3.4 * scale)))}px Segoe UI`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("OFFICE", ox, oy);
+
+        const oMode = (corridorState.office_stats && corridorState.office_stats.mode) || "NORMAL";
+        const modeCol = oMode.includes("INWARD") ? "#38bdf8" : (oMode.includes("OUTWARD") ? "#f59e0b" : "#94a3b8");
+        ctx.fillStyle = modeCol;
+        ctx.font = `bold ${Math.max(8.5, Math.min(11, Math.round(2.8 * scale)))}px Segoe UI`;
+        ctx.fillText(`${off.short} (${oMode})`, ox, oy - oh * 0.5 - 8);
+      }
+
+      // Facilities: 2 Hospitals & 1 Fire Station
+      mapStatic.facilities.forEach((f) => {
+        const [fx, fy] = w2s(f.x, f.y);
+        const isHosp = f.kind === "HOSPITAL";
+        const bw = Math.max(22, 18 * scale);
+        const bh = Math.max(16, 12 * scale);
+        ctx.fillStyle = isHosp ? "#450a0a" : "#431407";
+        ctx.strokeStyle = isHosp ? "#ef4444" : "#f97316";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(fx - bw * 0.5, fy - bh * 0.5, bw, bh, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `800 ${Math.max(10, Math.min(14, Math.round(4.0 * scale)))}px Segoe UI`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(isHosp ? "H" : "F", fx, fy);
+        ctx.fillStyle = isHosp ? "#fecaca" : "#fed7aa";
+        ctx.font = `bold ${Math.max(8.5, Math.min(11, Math.round(2.8 * scale)))}px Segoe UI`;
+        ctx.fillText(f.short, fx, fy + bh * 0.5 + 8);
+      });
+
+      // Residential Houses + SOS! / FIRE! Beacons
+      if (mapStatic.houses) {
+        const incidents = corridorState.active_incidents || [];
+        mapStatic.houses.forEach((h) => {
+          const [hx, hy] = w2s(h.x, h.y);
+          const hw = Math.max(15, 12 * scale);
+          const hh = Math.max(11, 8.5 * scale);
+          const inc = incidents.find((i) => i.house_id === h.id);
+          const isSel = selectedHouseId === h.id;
+
+          if (inc) {
+            const pulseR = Math.max(13, (8 + ((simTime * 2.5) % 1.0) * 12) * scale);
+            ctx.save();
+            ctx.strokeStyle = inc.kind === "MEDICAL"
+              ? (flashPhase === 0 ? "rgba(239,68,68,0.9)" : "rgba(59,130,246,0.9)")
+              : (flashPhase === 0 ? "rgba(249,115,22,0.95)" : "rgba(250,204,21,0.9)");
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(hx, hy, pulseR, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.fillStyle = "#1e293b";
+          ctx.strokeStyle = inc ? "#ef4444" : (isSel ? "#38bdf8" : "#94a3b8");
+          ctx.lineWidth = inc || isSel ? 2 : 1.2;
+          ctx.fillRect(hx - hw * 0.5, hy - hh * 0.35, hw, hh * 0.85);
+          ctx.strokeRect(hx - hw * 0.5, hy - hh * 0.35, hw, hh * 0.85);
+          ctx.fillStyle = "#b45309";
+          ctx.beginPath();
+          ctx.moveTo(hx - hw * 0.62, hy - hh * 0.35);
+          ctx.lineTo(hx, hy - hh * 0.95);
+          ctx.lineTo(hx + hw * 0.62, hy - hh * 0.35);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#fde047";
+          const winW = Math.max(2.2, hw * 0.22);
+          ctx.fillRect(hx - hw * 0.3, hy - hh * 0.1, winW, winW);
+          ctx.fillRect(hx + hw * 0.08, hy - hh * 0.1, winW, winW);
+
+          ctx.fillStyle = inc ? "#fca5a5" : (isSel ? "#7dd3fc" : "#e2e8f0");
+          ctx.font = `bold ${Math.max(8.5, Math.min(11, Math.round(2.7 * scale)))}px Segoe UI`;
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(inc ? `${h.short} (${inc.kind === "MEDICAL" ? "SOS!" : "FIRE!"})` : h.short, hx, hy + hh * 0.65 + 7);
+        });
+      }
+
+      // 6 Junction Boxes, Zebra Crosswalks & Signals
+      J_ORDER.forEach((jid) => {
+        const j = corridorState.junctions[jid];
+        if (!j) return;
+        const [jx0, jy0] = w2s(j.x - ROAD_HALF, j.y - ROAD_HALF);
+        ctx.fillStyle = "#1c232e";
+        ctx.fillRect(jx0, jy0, ROAD_HALF * 2 * scale, ROAD_HALF * 2 * scale);
+
+        const pedWalk = j.ped_state === "WALK";
+        const pedClear = j.ped_state === "CLEAR";
+        const zebraCol = pedWalk ? "#34d399" : (pedClear ? (flashPhase === 0 ? "#facc15" : "#475569") : "#cbd5e1");
+
+        const dirs = { NORTH: [0, 1], SOUTH: [0, -1], EAST: [-1, 0], WEST: [1, 0] };
+        const rights = { NORTH: [-1, 0], SOUTH: [1, 0], EAST: [0, -1], WEST: [0, 1] };
+
+        APPROACHES.forEach((app) => {
+          const [dx, dy] = dirs[app], [rx, ry] = rights[app];
+          const jpt = (u, r) => w2s(j.x + u * dx + r * rx, j.y + u * dy + r * ry);
+
+          ctx.save();
+          if (pedWalk || pedClear) { ctx.shadowColor = zebraCol; ctx.shadowBlur = 8; }
+          ctx.strokeStyle = zebraCol;
+          ctx.lineWidth = Math.max(1.1, 0.8 * scale);
+          [-7.5, -5.2, -2.9, -0.9, 0.9, 2.9, 5.2, 7.5].forEach((rs) => {
+            const [c0x, c0y] = jpt(-CROSSWALK_END, rs);
+            const [c1x, c1y] = jpt(-CROSSWALK_START, rs);
+            ctx.beginPath(); ctx.moveTo(c0x, c0y); ctx.lineTo(c1x, c1y); ctx.stroke();
+          });
+          ctx.restore();
+
+          ctx.strokeStyle = "#f8fafc";
+          ctx.lineWidth = Math.max(1.3, 0.55 * scale);
+          const [sb0x, sb0y] = jpt(-STOP_OFFSET, MEDIAN_HALF);
+          const [sb1x, sb1y] = jpt(-STOP_OFFSET, ROAD_HALF - 0.2);
+          ctx.beginPath(); ctx.moveTo(sb0x, sb0y); ctx.lineTo(sb1x, sb1y); ctx.stroke();
+
+          const sigCol = j.signals[app];
+          const litHex = sigCol === "GREEN" ? "#22c55e" : (sigCol === "YELLOW" ? "#facc15" : "#ef4444");
+          const [sx, sy] = jpt(-STOP_OFFSET + 1.0, ROAD_HALF + 3.0);
+          if (cam.zoom >= 1.6) {
+            const bw = Math.max(9, 2.2 * scale), bh = Math.max(24, 5.6 * scale);
+            ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#64748b"; ctx.lineWidth = 1.1;
+            ctx.fillRect(sx - bw * 0.5, sy - bh * 0.5, bw, bh);
+            ctx.strokeRect(sx - bw * 0.5, sy - bh * 0.5, bw, bh);
+            [["RED", -0.3, "#ef4444", "#450a0a"], ["YELLOW", 0, "#facc15", "#422006"], ["GREEN", 0.3, "#22c55e", "#052e16"]].forEach(([nm, yf, on, off]) => {
+              const ly = sy + yf * bh;
+              const isOn = sigCol === nm;
+              ctx.save();
+              if (isOn) { ctx.shadowColor = on; ctx.shadowBlur = 9; }
+              ctx.fillStyle = isOn ? on : off;
+              ctx.beginPath(); ctx.arc(sx, ly, Math.max(2.8, 0.72 * scale), 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+            });
+          } else {
+            ctx.save(); ctx.shadowColor = litHex; ctx.shadowBlur = 7; ctx.fillStyle = litHex;
+            ctx.beginPath(); ctx.arc(sx, sy, Math.max(3.2, 1.5 * scale), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          }
+        });
+
+        const [bx, by] = w2s(j.x + 19, j.y - 19);
+        const badgeCol = j.emergency_active ? "#ef4444" : (pedWalk ? "#10b981" : (j.is_office_corridor ? "#38bdf8" : "#64748b"));
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.strokeStyle = badgeCol;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(bx - 28, by - 9, 56, 18, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#f1f5f9"; ctx.font = "bold 9.5px Segoe UI"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(pedWalk ? "WALK" : `${jid} ${j.countdown.toFixed(0)}s`, bx, by);
+      });
+
+      // Emergency Routes
+      corridorState.vehicles.forEach((v) => {
+        if (v.is_emergency && v.route_points && v.route_points.length > 1) {
+          ctx.save();
+          if (v.mission_phase === "RETURNING") {
+            ctx.strokeStyle = flashPhase === 0 ? "rgba(16, 185, 129, 0.75)" : "rgba(56, 189, 248, 0.75)";
+          } else {
+            ctx.strokeStyle = flashPhase === 0 ? "rgba(239, 68, 68, 0.7)" : "rgba(59, 130, 246, 0.7)";
+          }
+          ctx.lineWidth = Math.max(2.4, 1.8 * scale);
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          v.route_points.forEach(([rx, ry], i) => {
+            const [sx, sy] = w2s(rx, ry);
+            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      // Pedestrians
+      corridorState.pedestrians.forEach((p) => {
+        const [px, py] = w2s(p.x, p.y);
+        const r = Math.max(2.4, 1.0 * scale);
+        const bob = p.state === "CROSSING" ? Math.sin(p.walk_phase) * 0.6 * scale : 0;
+        ctx.fillStyle = p.state === "CROSSING" ? "#34d399" : p.color;
+        ctx.strokeStyle = "#091017"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(px + bob * 0.4, py, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      });
+
+      // Vehicles
+      const ordered = [...corridorState.vehicles].sort((a, b) => (a.is_emergency ? 1 : 0) - (b.is_emergency ? 1 : 0));
+      ordered.forEach((v) => drawVehicle(v, scale, w2s, simTime, flashPhase));
+
+      // Floating Mission Badges
+      ordered.forEach((v) => {
+        if (!v.is_emergency || !v.mission_phase) return;
+        const [vx, vy] = w2s(v.cx, v.cy);
+        let badgeTxt = "TO HOUSE";
+        let badgeCol = "#ef4444";
+        if (v.mission_phase === "ON_SCENE") {
+          badgeTxt = (v.vtype === "AMBULANCE" ? "LOADING " : "ON SCENE ") + `${Math.max(0, v.mission_dwell || 0).toFixed(1)}s`;
+          badgeCol = "#f59e0b";
+        } else if (v.mission_phase === "RETURNING") {
+          badgeTxt = v.vtype === "AMBULANCE" ? "TO HOSPITAL" : "TO STATION";
+          badgeCol = "#10b981";
+        }
+        ctx.font = "bold 9.5px Segoe UI";
+        const tw = ctx.measureText(badgeTxt).width + 10;
+        ctx.fillStyle = "rgba(9, 16, 28, 0.92)";
+        ctx.strokeStyle = badgeCol;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.roundRect(vx - tw * 0.5, vy - 24, tw, 15, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = badgeCol; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(badgeTxt, vx, vy - 16.5);
+      });
+
+      // Top HUD pill
+      const bw = Math.min(w - 24, 650);
+      const x0 = (w - bw) * 0.5;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#334155";
+      ctx.beginPath(); ctx.roundRect(x0, 10, bw, 28, 6); ctx.fill(); ctx.stroke();
+      const pTxt = corridorState.policy === "FIXED"
+        ? "FIXED"
+        : (corridorState.policy === "ALGO_2" ? "ALGO 2" : (corridorState.policy === "ALGO_3" ? "ALGO 3" : "ALGO 1"));
+      const pCol = corridorState.policy === "FIXED"
+        ? "#38bdf8"
+        : (corridorState.policy === "ALGO_2" ? "#f59e0b" : (corridorState.policy === "ALGO_3" ? "#a855f7" : "#10b981"));
+      ctx.fillStyle = pCol;
+      ctx.fillRect(x0 + 6, 14, 88, 20);
+      ctx.fillStyle = corridorState.policy === "ALGO_3" ? "#ffffff" : "#08101c";
+      ctx.font = "bold 10.5px Segoe UI"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(pTxt, x0 + 50, 24);
+      ctx.fillStyle = "#f1f5f9"; ctx.textAlign = "left"; ctx.font = "bold 11.5px Segoe UI";
+      const stopTxt = corridorState.paused ? " | STOPPED" : "";
+      ctx.fillText(`6-Junction Arterial (${corridorState.time_period}) | Veh: ${corridorState.global.active_vehicles} | t=${simTime.toFixed(1)}s${stopTxt}`, x0 + 104, 24);
+      ctx.textAlign = "left";
+    }
+
+    function renderSingleScene(w, h) {
+      const WORLD_HALF = 70.0;
+      const scale = (Math.min(w, h) - 24) / (2 * WORLD_HALF);
+      const cx = w * 0.5, cy = h * 0.5;
+      const w2s = (wx, wy) => [cx + wx * scale, cy + wy * scale];
+
+      ctx.fillStyle = "#101a15"; ctx.fillRect(0, 0, w, h);
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+        const [x0, y0] = w2s(sx * ROAD_HALF, sy * ROAD_HALF);
+        const [x1, y1] = w2s(sx * WORLD_HALF, sy * WORLD_HALF);
+        ctx.fillStyle = "#14231c"; ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+        const [bx0, by0] = w2s(sx * 20, sy * 20); const [bx1, by1] = w2s(sx * 54, sy * 48);
+        ctx.fillStyle = "#1e293b"; ctx.fillRect(Math.min(bx0, bx1), Math.min(by0, by1), Math.abs(bx1 - bx0), Math.abs(by1 - by0));
+      });
+      const [hx0, hy0] = w2s(-WORLD_HALF, -ROAD_HALF); const [hx1, hy1] = w2s(WORLD_HALF, ROAD_HALF);
+      ctx.fillStyle = "#242c37"; ctx.fillRect(hx0, hy0, hx1 - hx0, hy1 - hy0);
+      const [vx0, vy0] = w2s(-ROAD_HALF, -WORLD_HALF); const [vx1, vy1] = w2s(ROAD_HALF, WORLD_HALF);
+      ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+
+      const s = singleState;
+      if (!s) return;
+      const simTime = s.sim_time, flashPhase = Math.floor(simTime * 6) % 2;
+      const DIR = { NORTH: [0, 1], EAST: [-1, 0], SOUTH: [0, -1], WEST: [1, 0] };
+      const RIGHT = { NORTH: [-1, 0], EAST: [0, -1], SOUTH: [1, 0], WEST: [0, 1] };
+
+      APPROACHES.forEach((app) => {
+        const [dx, dy] = DIR[app], [rx, ry] = RIGHT[app];
+        const pt = (u, r) => w2s(u * dx + r * rx, u * dy + r * ry);
+        ctx.strokeStyle = "#eab308"; ctx.lineWidth = Math.max(1.2, 0.22 * scale);
+        [-0.22, 0.22].forEach((rl) => {
+          const [p0x, p0y] = pt(-WORLD_HALF, rl), [p1x, p1y] = pt(-STOP_OFFSET, rl);
+          ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.stroke();
+        });
+        ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = Math.max(2, 0.85 * scale);
+        [-7.6, -5.4, -3.2, -1.1, 1.1, 3.2, 5.4, 7.6].forEach((rs) => {
+          const [c0x, c0y] = pt(-CROSSWALK_END, rs), [c1x, c1y] = pt(-CROSSWALK_START, rs);
+          ctx.beginPath(); ctx.moveTo(c0x, c0y); ctx.lineTo(c1x, c1y); ctx.stroke();
+        });
+        ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = Math.max(3, 0.55 * scale);
+        const [sb0x, sb0y] = pt(-STOP_OFFSET, MEDIAN_HALF), [sb1x, sb1y] = pt(-STOP_OFFSET, ROAD_HALF - 0.2);
+        ctx.beginPath(); ctx.moveTo(sb0x, sb0y); ctx.lineTo(sb1x, sb1y); ctx.stroke();
+      });
+
+      const ordered = [...s.vehicles].sort((a, b) => (a.is_emergency ? 1 : 0) - (b.is_emergency ? 1 : 0));
+      ordered.forEach((v) => drawVehicle(v, scale, w2s, simTime, flashPhase));
+
+      APPROACHES.forEach((app) => {
+        const [dx, dy] = DIR[app], [rx, ry] = RIGHT[app];
+        const [sx, sy] = w2s((-STOP_OFFSET + 1) * dx + (ROAD_HALF + 3.3) * rx, (-STOP_OFFSET + 1) * dy + (ROAD_HALF + 3.3) * ry);
+        const col = s.signals[app].color;
+        const lit = col === "GREEN" ? "#22c55e" : (col === "YELLOW" ? "#facc15" : "#ef4444");
+        ctx.fillStyle = lit; ctx.beginPath(); ctx.arc(sx, sy, Math.max(5, 1.5 * scale), 0, Math.PI * 2); ctx.fill();
+      });
+    }
+
+    function renderFrame() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = simCanvas.clientWidth || 800;
+      const h = simCanvas.clientHeight || 700;
+      if (simCanvas.width !== Math.round(w * dpr) || simCanvas.height !== Math.round(h * dpr)) {
+        simCanvas.width = Math.round(w * dpr);
+        simCanvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (activeMode === "corridor") renderCorridorScene(w, h);
+      else renderSingleScene(w, h);
+      requestAnimationFrame(renderFrame);
+    }
+
+    pollLoop();
+    requestAnimationFrame(renderFrame);
+  </script>
+</body>
+</html>
