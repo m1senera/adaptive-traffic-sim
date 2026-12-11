@@ -1,0 +1,6 @@
+scenario,time_of_day,description,north,east,south,west,car_share,scooter_share,bike_share,heavy_share
+Morning Rush (N/E Inbound Peak),08:30,Heavy inbound North & East flows vs light opposing corridors,26,22,7,6,0.38,0.28,0.24,0.10
+Evening Peak (S/W Outbound Peak),17:45,Heavy South & West commuter return surge,8,7,25,23,0.40,0.27,0.23,0.10
+Midday Balanced Urban,13:00,Moderate balanced urban mixed-traffic demand,13,12,14,11,0.42,0.22,0.18,0.18
+Night Off-Peak Sparse,22:30,Light late-evening arrivals across all four approaches,4,3,5,2,0.55,0.15,0.15,0.15
+Heavy Arterial vs Side Street,10:15,Busy East-West freight arterial intersecting quiet North-South side street,4,24,5,22,0.36,0.20,0.18,0.26
